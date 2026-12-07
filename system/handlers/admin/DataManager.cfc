@@ -22,6 +22,7 @@ component extends="preside.system.base.AdminHandler" {
 	property name="datamanagerWorkflowService"       inject="featureInjector:datamanagerWorkflow:datamanagerWorkflowService";
 	property name="draftManagerService"              inject="featureInjector:draftManager:DraftManagerService";
 	property name="dataListingPreferencesService"    inject="dataListingPreferencesService";
+	property name="labelRendererService"             inject="labelRendererService";
 
 	public void function preHandler( event, action, eventArguments ) {
 		super.preHandler( argumentCollection = arguments );
@@ -378,13 +379,14 @@ component extends="preside.system.base.AdminHandler" {
 		var canTranslate    = IsTrue( prc.canTranslate    ?: "" );
 		var useVersioning   = IsTrue( prc.useVersioning   ?: "" );
 		var canViewVersions = IsTrue( prc.canViewVersions ?: "" );
+		var labelIsHtml     = labelRendererService.rendersHtml( labelRenderer=presideObjectService.getObjectAttribute( objectName=objectName, attributeName="labelRenderer" ) );
 
 		_checkPermission( argumentCollection=arguments, key="read", object=objectName );
 
 		announceInterception( "preViewRecord", { objectName=objectName, recordId=recordId, version=version } );
 
 		prc.pageTitle    = translateResource( uri="cms:datamanager.viewrecord.page.title"   , data=[ objectTitle ] );
-		prc.pageSubtitle = translateResource( uri="cms:datamanager.viewrecord.page.subtitle", data=[ EncodeForHTML( recordLabel ) ] );
+		prc.pageSubtitle = translateResource( uri="cms:datamanager.viewrecord.page.subtitle", data=[ labelIsHtml ? recordLabel : EncodeForHTML( recordLabel ) ] );
 
 		if ( language.len() ) {
 			prc.language = multilingualPresideObjectService.getLanguage( language );
@@ -1153,7 +1155,11 @@ component extends="preside.system.base.AdminHandler" {
 			targetIdField = presideObjectService.getIdField( objectName );
 		}
 
-		for( var filterByField in filterByFields ) {
+		for ( var filterByField in filterByFields ) {
+			if ( !dataManagerService.isFilterableField( objectName, filterByField ) ) {
+				event.adminAccessDenied();
+			}
+
 			filterValue = rc[filterByField] ?: "";
 			if( !isEmpty( filterValue ) ){
 				extraFilters.append({ filter = { "#filterByField#" = listToArray( filterValue ) } });
@@ -3114,7 +3120,7 @@ component extends="preside.system.base.AdminHandler" {
 
 			messageBox.info( translateResource( uri="cms:datamanager.recordAdded.confirmation", data=[
 				  translateResource( uri="preside-objects.#object#:title.singular", defaultValue=object )
-				, '<a href="#newRecordLink#">#event.getValue( name=labelField, defaultValue=translateResource( uri="cms:datamanager.record" ) )#</a>'
+				, '<a href="#newRecordLink#">#EncodeForHTML( event.getValue( name=labelField, defaultValue=translateResource( uri="cms:datamanager.record" ) ) )#</a>'
 			] ) );
 
 			if ( Val( event.getValue( name="_addanother", defaultValue=0 ) ) ) {
@@ -3197,7 +3203,7 @@ component extends="preside.system.base.AdminHandler" {
 
 		messageBox.info( translateResource( uri="cms:datamanager.recordAdded.confirmation", data=[
 			  translateResource( uri="preside-objects.#object#:title.singular", defaultValue=object )
-			, '<a href="#newRecordLink#">#event.getValue( name=labelField, defaultValue=translateResource( uri="cms:datamanager.record" ) )#</a>'
+			, '<a href="#newRecordLink#">#EncodeForHTML( event.getValue( name=labelField, defaultValue=translateResource( uri="cms:datamanager.record" ) ) )#</a>'
 		] ) );
 
 		if ( Val( event.getValue( name="_addanother", defaultValue=0 ) ) ) {
@@ -3265,7 +3271,11 @@ component extends="preside.system.base.AdminHandler" {
 
 	) {
 		var filterData = {};
-		for( var field in ListToArray( rc.filterByFields ?: "" ) ) {
+		for ( var field in ListToArray( rc.filterByFields ?: "" ) ) {
+			if ( !dataManagerService.isFilterableField( arguments.object, field ) ) {
+				event.adminAccessDenied();
+			}
+
 			if ( Len( Trim( rc[ field ] ?: "" ) ) ) {
 				filterData[ field ] = ListLen( rc[ field ] ) > 1 ? ListToArray( rc[ field ] ) : rc[ field ];
 			}
